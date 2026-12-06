@@ -156,6 +156,7 @@ export function ScorecardSubmitControls({
   practiceSubmitted = false,
   requireBigPicture = false,
   requireComments = true,
+  scorecardId,
 }: {
   applicationId: string;
   categories: ScoringCategory[];
@@ -167,6 +168,7 @@ export function ScorecardSubmitControls({
   practiceSubmitted?: boolean;
   requireBigPicture?: boolean;
   requireComments?: boolean;
+  scorecardId?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [completion, setCompletion] = useState<CompletionState>({
@@ -231,12 +233,16 @@ export function ScorecardSubmitControls({
   }, [findForm, updateCompletion]);
 
   useEffect(() => {
-    if (practiceMode) return;
+    if (practiceMode || !scorecardId) return;
 
     const updateSyncState = () => {
       setOnline(navigator.onLine);
       setHasOfflineDraft(
-        Boolean(window.localStorage.getItem(offlineScorecardDraftKey(applicationId))),
+        Boolean(
+          window.localStorage.getItem(
+            offlineScorecardDraftKey(applicationId, scorecardId),
+          ),
+        ),
       );
     };
 
@@ -259,7 +265,7 @@ export function ScorecardSubmitControls({
       window.removeEventListener("storage", updateSyncState);
       window.removeEventListener("ghsmta:offline-scorecard-draft-changed", handleDraftChange);
     };
-  }, [applicationId, practiceMode]);
+  }, [applicationId, practiceMode, scorecardId]);
 
   const blockedBySync = practiceMode ? false : !online || hasOfflineDraft;
   const canSubmit = !practiceSubmitted && completion.complete && !blockedBySync;

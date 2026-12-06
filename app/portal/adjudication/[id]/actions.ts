@@ -102,6 +102,24 @@ function formText(formData: FormData, name: string) {
   return String(formData.get(name) ?? "").trim();
 }
 
+function changedScorecardFields(formData: FormData) {
+  const raw = formText(formData, "_scorecard_changed_fields");
+  if (!raw) return null;
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return new Set(
+      parsed.filter(
+        (fieldName): fieldName is string =>
+          typeof fieldName === "string" && fieldName.length > 0,
+      ),
+    );
+  } catch {
+    return null;
+  }
+}
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -391,6 +409,12 @@ async function persistAdjudicatorScorecard(
   const canComment = Boolean(assignment.can_comment);
   const canWriteBigPicture =
     canComment && adjudicator.role === "advisory_member";
+  const changedFields = submit ? null : changedScorecardFields(formData);
+  const shouldPersistField = (fieldName: string) =>
+    changedFields == null || changedFields.has(fieldName);
+  const scoreValuesChanged =
+    changedFields == null ||
+    [...changedFields].some((fieldName) => fieldName.startsWith("score_"));
 
   const { data: scorecardId, error: scorecardError } = await supabase.rpc(
     "ensure_adjudication_scorecard",
@@ -669,9 +693,11 @@ async function persistAdjudicatorScorecard(
     const categoryNumericScores: number[] = [];
 
     for (const criterion of categoryCriteria) {
-      const rawScore = formText(formData, `score_${criterion.id}`);
+      const scoreFieldName = `score_${criterion.id}`;
+      const observationFieldName = `observation_${criterion.id}`;
+      const rawScore = formText(formData, scoreFieldName);
       const observation = sanitizeRichTextHtml(
-        formText(formData, `observation_${criterion.id}`),
+        formText(formData, observationFieldName),
       );
       const numericScore = rawScore ? Number(rawScore) : null;
       const validScore =
@@ -703,12 +729,19 @@ async function persistAdjudicatorScorecard(
       const scoreRow: NextScoreDraftRow & { scorecard_id: string } = {
         scorecard_id: scorecard.id,
         criterion_id: criterion.id,
-        ...(canScore ? { score: validScore ? numericScore : null } : {}),
+        ...(canScore && shouldPersistField(scoreFieldName)
+          ? { score: validScore ? numericScore : null }
+          : {}),
       };
-      if (canComment) {
+      if (canComment && shouldPersistField(observationFieldName)) {
         scoreRow.observation = observation || null;
       }
-      scoreRows.push(scoreRow);
+      if (
+        Object.prototype.hasOwnProperty.call(scoreRow, "score") ||
+        Object.prototype.hasOwnProperty.call(scoreRow, "observation")
+      ) {
+        scoreRows.push(scoreRow);
+      }
       if (canScore) {
         sourceScores.set(
           criterion.id,
@@ -787,8 +820,9 @@ async function persistAdjudicatorScorecard(
     });
 
     for (const criterion of overallCriteria) {
+      const observationFieldName = `observation_${criterion.id}`;
       const observation = sanitizeRichTextHtml(
-        formText(formData, `observation_${criterion.id}`),
+        formText(formData, observationFieldName),
       );
 
       if (
@@ -801,12 +835,22 @@ async function persistAdjudicatorScorecard(
         );
       }
 
-      scoreRows.push({
+      const overallScoreRow: NextScoreDraftRow & { scorecard_id: string } = {
         scorecard_id: scorecard.id,
         criterion_id: criterion.id,
-        ...(canScore ? { score: overall.score } : {}),
-        ...(canWriteBigPicture ? { observation: observation || null } : {}),
-      });
+        ...(canScore && (submit || scoreValuesChanged)
+          ? { score: overall.score }
+          : {}),
+        ...(canWriteBigPicture && shouldPersistField(observationFieldName)
+          ? { observation: observation || null }
+          : {}),
+      };
+      if (
+        Object.prototype.hasOwnProperty.call(overallScoreRow, "score") ||
+        Object.prototype.hasOwnProperty.call(overallScoreRow, "observation")
+      ) {
+        scoreRows.push(overallScoreRow);
+      }
     }
   }
 
@@ -854,9 +898,11 @@ async function persistAdjudicatorScorecard(
     status: nextStatus,
     submitted_at: shouldSubmit ? now : null,
   };
-  if (canComment) {
+  if (canComment && shouldPersistField("scorecard_internal_notes")) {
     scorecardUpdate.internal_notes =
       formText(formData, "scorecard_internal_notes") || null;
+  }
+  if (canComment && shouldPersistField("scorecard_post_show_notes")) {
     scorecardUpdate.post_show_notes =
       formText(formData, "scorecard_post_show_notes") || null;
   }

@@ -8,11 +8,20 @@ type SaveState = "idle" | "pending" | "saving" | "saved" | "offline" | "error";
 
 type OfflineScorecardDraft = {
   applicationId: string;
+  baseUpdatedAt: string;
   savedAt: string;
+  scorecardId: string;
   values: Record<string, string>;
 };
 
-export function offlineScorecardDraftKey(applicationId: string) {
+export function offlineScorecardDraftKey(
+  applicationId: string,
+  scorecardId: string,
+) {
+  return `ghsmta:offline-scorecard-draft:${applicationId}:${scorecardId}`;
+}
+
+function legacyOfflineScorecardDraftKey(applicationId: string) {
   return `ghsmta:offline-scorecard-draft:${applicationId}`;
 }
 
@@ -36,10 +45,12 @@ function namedControls(form: HTMLFormElement) {
   ).filter((element) => Boolean(element.name) && element.type !== "file");
 }
 
-function formValues(form: HTMLFormElement) {
+function formValues(form: HTMLFormElement, fieldNames: Set<string>) {
   const values: Record<string, string> = {};
 
   for (const element of namedControls(form)) {
+    if (!fieldNames.has(element.name)) continue;
+
     if (element instanceof HTMLInputElement && ["checkbox", "radio"].includes(element.type)) {
       values[element.name] = element.checked ? element.value || "on" : "";
       continue;
@@ -51,30 +62,54 @@ function formValues(form: HTMLFormElement) {
   return values;
 }
 
-function writeOfflineDraft(applicationId: string, form: HTMLFormElement) {
+function writeOfflineDraft({
+  applicationId,
+  baseUpdatedAt,
+  dirtyFields,
+  form,
+  scorecardId,
+}: {
+  applicationId: string;
+  baseUpdatedAt: string;
+  dirtyFields: Set<string>;
+  form: HTMLFormElement;
+  scorecardId: string;
+}) {
+  if (dirtyFields.size === 0) return null;
+
   const draft: OfflineScorecardDraft = {
     applicationId,
+    baseUpdatedAt,
     savedAt: new Date().toISOString(),
-    values: formValues(form),
+    scorecardId,
+    values: formValues(form, dirtyFields),
   };
-  window.localStorage.setItem(offlineScorecardDraftKey(applicationId), JSON.stringify(draft));
+  window.localStorage.setItem(
+    offlineScorecardDraftKey(applicationId, scorecardId),
+    JSON.stringify(draft),
+  );
   broadcastOfflineDraftChange(applicationId, true);
   return draft;
 }
 
-function readOfflineDraft(applicationId: string) {
+function readOfflineDraft(applicationId: string, scorecardId: string) {
   try {
-    const raw = window.localStorage.getItem(offlineScorecardDraftKey(applicationId));
+    const raw = window.localStorage.getItem(
+      offlineScorecardDraftKey(applicationId, scorecardId),
+    );
     if (!raw) return null;
     const draft = JSON.parse(raw) as OfflineScorecardDraft;
-    return draft.applicationId === applicationId ? draft : null;
+    return draft.applicationId === applicationId && draft.scorecardId === scorecardId
+      ? draft
+      : null;
   } catch {
     return null;
   }
 }
 
-function clearOfflineDraft(applicationId: string) {
-  window.localStorage.removeItem(offlineScorecardDraftKey(applicationId));
+function clearOfflineDraft(applicationId: string, scorecardId: string) {
+  window.localStorage.removeItem(offlineScorecardDraftKey(applicationId, scorecardId));
+  window.localStorage.removeItem(legacyOfflineScorecardDraftKey(applicationId));
   broadcastOfflineDraftChange(applicationId, false);
 }
 
@@ -103,15 +138,23 @@ function restoreOfflineDraft(form: HTMLFormElement, draft: OfflineScorecardDraft
 export function AdjudicatorAutosave({
   applicationId,
   disabled = false,
+  scorecardId,
+  serverUpdatedAt,
 }: {
   applicationId: string;
   disabled?: boolean;
+  scorecardId: string;
+  serverUpdatedAt: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
   const queuedRef = useRef(false);
   const restoredRef = useRef(false);
+  const dirtyFieldsRef = useRef(new Set<string>());
+  const dirtyVersionsRef = useRef(new Map<string, number>());
+  const changeSequenceRef = useRef(0);
+  const serverUpdatedAtRef = useRef(serverUpdatedAt);
   const [state, setState] = useState<SaveState>(disabled ? "idle" : "saved");
   const [message, setMessage] = useState(
     disabled
@@ -127,8 +170,27 @@ export function AdjudicatorAutosave({
 
     let disposed = false;
 
+    const markDirty = (fieldName: string) => {
+      if (!fieldName) return;
+      changeSequenceRef.current += 1;
+      dirtyFieldsRef.current.add(fieldName);
+      dirtyVersionsRef.current.set(fieldName, changeSequenceRef.current);
+    };
+
+    const saveDraftOnDevice = () =>
+      writeOfflineDraft({
+        applicationId,
+        baseUpdatedAt: serverUpdatedAtRef.current,
+        dirtyFields: dirtyFieldsRef.current,
+        form,
+        scorecardId,
+      });
+
     const runSave = async () => {
       if (disposed) return;
+
+      const changedFields = [...dirtyFieldsRef.current];
+      if (changedFields.length === 0) return;
 
       if (inFlightRef.current) {
         queuedRef.current = true;
@@ -141,7 +203,7 @@ export function AdjudicatorAutosave({
       setMessage("Autosaving scores and comments…");
 
       if (!navigator.onLine) {
-        writeOfflineDraft(applicationId, form);
+        saveDraftOnDevice();
         inFlightRef.current = false;
         setState("offline");
         setMessage("Offline — scores and comments saved on this device.");
@@ -150,12 +212,33 @@ export function AdjudicatorAutosave({
 
       let result: Awaited<ReturnType<typeof autosaveAdjudicatorScorecard>>;
       try {
+        const savePayload = new FormData(form);
+        savePayload.set("_scorecard_changed_fields", JSON.stringify(changedFields));
+        savePayload.set("_scorecard_base_updated_at", serverUpdatedAtRef.current);
+        const savedFieldVersions = new Map(
+          changedFields.map((fieldName) => [
+            fieldName,
+            dirtyVersionsRef.current.get(fieldName),
+          ]),
+        );
         result = await autosaveAdjudicatorScorecard(
           applicationId,
-          new FormData(form),
+          savePayload,
         );
+
+        if (result.ok) {
+          for (const fieldName of changedFields) {
+            if (
+              dirtyVersionsRef.current.get(fieldName) ===
+              savedFieldVersions.get(fieldName)
+            ) {
+              dirtyFieldsRef.current.delete(fieldName);
+              dirtyVersionsRef.current.delete(fieldName);
+            }
+          }
+        }
       } catch (error) {
-        writeOfflineDraft(applicationId, form);
+        saveDraftOnDevice();
         inFlightRef.current = false;
         setState(navigator.onLine ? "error" : "offline");
         setMessage(
@@ -172,7 +255,11 @@ export function AdjudicatorAutosave({
       if (disposed) return;
 
       if (result.ok) {
-        clearOfflineDraft(applicationId);
+        serverUpdatedAtRef.current = result.savedAt;
+        clearOfflineDraft(applicationId, scorecardId);
+        if (dirtyFieldsRef.current.size > 0) {
+          saveDraftOnDevice();
+        }
         setState("saved");
         setMessage(
           `Autosaved ${new Date(result.savedAt).toLocaleTimeString([], {
@@ -182,7 +269,7 @@ export function AdjudicatorAutosave({
           })}`,
         );
       } else {
-        writeOfflineDraft(applicationId, form);
+        saveDraftOnDevice();
         setState("error");
         setMessage(result.error ? `Scorecard saved on this device. ${result.error}` : "Scorecard saved on this device. Autosave failed.");
       }
@@ -192,9 +279,17 @@ export function AdjudicatorAutosave({
       }
     };
 
-    const scheduleSave = () => {
+    const scheduleSave = (event: Event) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLSelectElement ||
+        target instanceof HTMLTextAreaElement
+      ) {
+        markDirty(target.name);
+      }
       if (timerRef.current) clearTimeout(timerRef.current);
-      writeOfflineDraft(applicationId, form);
+      saveDraftOnDevice();
       setState(navigator.onLine ? "pending" : "offline");
       setMessage(
         navigator.onLine
@@ -206,7 +301,7 @@ export function AdjudicatorAutosave({
 
     const syncStoredDraft = () => {
       if (timerRef.current) clearTimeout(timerRef.current);
-      const draft = readOfflineDraft(applicationId);
+      const draft = readOfflineDraft(applicationId, scorecardId);
       if (!draft) return;
       setState(navigator.onLine ? "saving" : "offline");
       setMessage(
@@ -220,7 +315,7 @@ export function AdjudicatorAutosave({
     };
 
     const markOffline = () => {
-      writeOfflineDraft(applicationId, form);
+      saveDraftOnDevice();
       setState("offline");
       setMessage("Offline — scores and comments saved on this device.");
     };
@@ -236,20 +331,38 @@ export function AdjudicatorAutosave({
     };
 
     if (!restoredRef.current) {
-      const draft = readOfflineDraft(applicationId);
+      const draft = readOfflineDraft(applicationId, scorecardId);
       if (draft) {
         restoredRef.current = true;
-        restoreOfflineDraft(form, draft);
-        window.setTimeout(() => {
-          if (disposed) return;
-          setState(navigator.onLine ? "pending" : "offline");
+        const serverIsNewer =
+          new Date(serverUpdatedAtRef.current).getTime() >
+          new Date(draft.baseUpdatedAt).getTime();
+
+        if (serverIsNewer) {
+          clearOfflineDraft(applicationId, scorecardId);
+          setState("saved");
           setMessage(
-            navigator.onLine
-              ? "Restored unsynced scorecard — syncing now…"
-              : "Restored offline scores and comments.",
+            "A stale device draft was discarded; the newer server scorecard was kept.",
           );
-        }, 0);
-        timerRef.current = setTimeout(() => void runSave(), navigator.onLine ? 350 : 900);
+        } else {
+          for (const fieldName of Object.keys(draft.values)) {
+            markDirty(fieldName);
+          }
+          restoreOfflineDraft(form, draft);
+          window.setTimeout(() => {
+            if (disposed) return;
+            setState(navigator.onLine ? "pending" : "offline");
+            setMessage(
+              navigator.onLine
+                ? "Restored unsynced scorecard — syncing now…"
+                : "Restored offline scores and comments.",
+            );
+          }, 0);
+          timerRef.current = setTimeout(
+            () => void runSave(),
+            navigator.onLine ? 350 : 900,
+          );
+        }
       }
     }
 
@@ -268,7 +381,7 @@ export function AdjudicatorAutosave({
       window.removeEventListener("offline", markOffline);
       window.removeEventListener(SCORECARD_SAVE_REQUEST_EVENT, saveNow);
     };
-  }, [applicationId, disabled]);
+  }, [applicationId, disabled, scorecardId]);
 
   return (
     <div

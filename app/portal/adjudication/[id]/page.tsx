@@ -1180,6 +1180,7 @@ export default async function AdjudicationApplicationPage({
                 effectiveParticipantRole === "advisory_member" && canComment
               }
               requireComments={canComment}
+              scorecardId={ownScorecard!.id}
             />
           ) : effectiveParticipantRole === "adjudicator" && readOnly ? (
             <CompleteAdjudicationControl
@@ -1264,6 +1265,8 @@ export default async function AdjudicationApplicationPage({
           <AdjudicatorAutosave
             applicationId={id}
             disabled={readOnly}
+            scorecardId={ownScorecard!.id}
+            serverUpdatedAt={ownScorecard!.updated_at}
           />
           <AdjudicationBrainDump
             applicationId={id}
@@ -1459,6 +1462,8 @@ export default async function AdjudicationApplicationPage({
               <AdjudicatorAutosave
                 applicationId={id}
                 disabled={readOnly}
+                scorecardId={ownScorecard!.id}
+                serverUpdatedAt={ownScorecard!.updated_at}
               />
               {canComment ? (
                 <>
