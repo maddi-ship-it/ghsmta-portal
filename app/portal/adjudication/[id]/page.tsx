@@ -905,6 +905,10 @@ export default async function AdjudicationApplicationPage({
   const ownScorecard = showEditableScorecard
     ? scorecards.find((scorecard) => scorecard.adjudicator_user_id === profile.id) ?? null
     : null;
+  const scorecardDraftScopeId =
+    ownScorecard?.id ?? ownParticipantResult.data?.id ?? profile.id;
+  const scorecardServerUpdatedAt =
+    ownScorecard?.updated_at ?? application.updated_at;
   const readOnly = ownScorecard?.status === "submitted" || ownScorecard?.status === "locked";
   const outstandingAssignedCommentCount =
     effectiveParticipantRole === "adjudicator"
@@ -1180,7 +1184,7 @@ export default async function AdjudicationApplicationPage({
                 effectiveParticipantRole === "advisory_member" && canComment
               }
               requireComments={canComment}
-              scorecardId={ownScorecard!.id}
+              scorecardId={scorecardDraftScopeId}
             />
           ) : effectiveParticipantRole === "adjudicator" && readOnly ? (
             <CompleteAdjudicationControl
@@ -1265,8 +1269,8 @@ export default async function AdjudicationApplicationPage({
           <AdjudicatorAutosave
             applicationId={id}
             disabled={readOnly}
-            scorecardId={ownScorecard!.id}
-            serverUpdatedAt={ownScorecard!.updated_at}
+            scorecardId={scorecardDraftScopeId}
+            serverUpdatedAt={scorecardServerUpdatedAt}
           />
           <AdjudicationBrainDump
             applicationId={id}
@@ -1462,8 +1466,8 @@ export default async function AdjudicationApplicationPage({
               <AdjudicatorAutosave
                 applicationId={id}
                 disabled={readOnly}
-                scorecardId={ownScorecard!.id}
-                serverUpdatedAt={ownScorecard!.updated_at}
+                scorecardId={scorecardDraftScopeId}
+                serverUpdatedAt={scorecardServerUpdatedAt}
               />
               {canComment ? (
                 <>
