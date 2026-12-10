@@ -186,8 +186,7 @@ export default async function AdjudicationDashboard({
   const schoolSpecificAdjudicatorCandidates = assignments.filter(
     (assignment) =>
       assignment.adjudicator_user_id === profile.id &&
-      assignment.participant_role === "adjudicator" &&
-      assignment.retain_role_until_panel_complete === true,
+      assignment.participant_role === "adjudicator",
   );
   const schoolSpecificAdjudicatorCompletion = await Promise.all(
     schoolSpecificAdjudicatorCandidates.map(async (assignment) => {
