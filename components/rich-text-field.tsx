@@ -257,7 +257,10 @@ export function RichTextField({
   ];
 
   return (
-    <div className="field rich-text-field">
+    <div
+      className="field rich-text-field"
+      data-scorecard-field-name={name}
+    >
       <label htmlFor={id}>
         {label}
       </label>

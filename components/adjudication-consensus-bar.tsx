@@ -130,11 +130,14 @@ function calculateAdjudicatorCategoryAverage(
   useScorecardControls = false,
 ): AdjudicatorCategoryAverage {
   const scores = source.criteria.flatMap((criterion) => {
-    const control = useScorecardControls
+    const control = useScorecardControls && typeof document !== "undefined"
       ? document.getElementById(`score_${criterion.criterion_id}`)
       : null;
     const rawValue =
-      control instanceof HTMLSelectElement ? control.value : criterion.score;
+      typeof HTMLSelectElement !== "undefined" &&
+      control instanceof HTMLSelectElement
+        ? control.value
+        : criterion.score;
     const score = rawValue === "" || rawValue == null ? null : Number(rawValue);
 
     return score != null && Number.isFinite(score) ? [score] : [];

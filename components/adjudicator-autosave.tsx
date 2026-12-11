@@ -45,6 +45,23 @@ function namedControls(form: HTMLFormElement) {
   ).filter((element) => Boolean(element.name) && element.type !== "file");
 }
 
+function changedFieldName(target: EventTarget | null) {
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+  ) {
+    return target.name;
+  }
+
+  if (!(target instanceof Element)) return "";
+
+  const richTextField = target.closest<HTMLElement>(
+    "[data-scorecard-field-name]",
+  );
+  return richTextField?.dataset.scorecardFieldName ?? "";
+}
+
 function formValues(form: HTMLFormElement, fieldNames: Set<string>) {
   const values: Record<string, string> = {};
 
@@ -280,16 +297,13 @@ export function AdjudicatorAutosave({
     };
 
     const scheduleSave = (event: Event) => {
-      const target = event.target;
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLSelectElement ||
-        target instanceof HTMLTextAreaElement
-      ) {
-        markDirty(target.name);
-      }
+      markDirty(changedFieldName(event.target));
       if (timerRef.current) clearTimeout(timerRef.current);
-      saveDraftOnDevice();
+      // Rich-text fields mirror their content into a hidden form control.
+      // Let React commit that controlled value before taking the device copy.
+      window.setTimeout(() => {
+        if (!disposed) saveDraftOnDevice();
+      }, 0);
       setState(navigator.onLine ? "pending" : "offline");
       setMessage(
         navigator.onLine
