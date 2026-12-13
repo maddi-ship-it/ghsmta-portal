@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import {
   ACTING_CANDIDATE_REVIEW_ACTIONS,
+  actingCandidateRostersMatch,
   buildActingCandidateSchoolMessage,
   changedActingCandidateSlots,
   createInitialActingCandidateReviewState,
@@ -209,6 +210,11 @@ function submittedCandidates(
   });
 }
 
+export type ActingCandidateCategorySyncResult = {
+  changed: boolean;
+  submitted: boolean;
+};
+
 async function confirmAdvisoryAccess(applicationId: string, userId: string) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(
@@ -324,6 +330,77 @@ export async function submitActingCandidateReview(
 
   revalidatePath(`/portal/adjudication/${applicationId}`);
   revalidatePath("/portal/notifications");
+}
+
+export async function syncActingCandidatesFromCategoryReview(
+  applicationId: string,
+  intent: "draft" | "approval",
+  formData: FormData,
+): Promise<ActingCandidateCategorySyncResult> {
+  const hasCandidateFields = CANDIDATE_SLOTS.some((slot) =>
+    formData.has(`candidate_${slot}_name`),
+  );
+  if (!hasCandidateFields) {
+    return { changed: false, submitted: false };
+  }
+
+  const profile = await requireProfile(["advisory_member"]);
+  await confirmAdvisoryAccess(applicationId, profile.id);
+  const context = await loadActingCandidateContext(applicationId);
+  const candidates = submittedCandidates(formData, context.state.candidates);
+  const rosterChanged = !actingCandidateRostersMatch(
+    context.state.candidates,
+    candidates,
+  );
+
+  if (intent === "approval") {
+    const needsSubmission =
+      rosterChanged ||
+      !["pending", "approved"].includes(context.state.status);
+    if (!needsSubmission) {
+      return { changed: false, submitted: false };
+    }
+
+    await submitActingCandidateReview(applicationId, formData);
+    return { changed: true, submitted: true };
+  }
+
+  if (!rosterChanged) {
+    return { changed: false, submitted: false };
+  }
+
+  const nextState: ActingCandidateReviewState = {
+    ...context.state,
+    status: "draft",
+    candidates,
+    changedSlots: changedActingCandidateSlots(
+      context.originalCandidates,
+      candidates,
+    ),
+    requiredApproverIds: context.activePanelMemberIds,
+    approvals: [],
+    coordinatorId: profile.id,
+    coordinatorName:
+      profile.full_name?.trim() ||
+      profile.email ||
+      "GHSMTA Advisory Committee",
+    submittedAt: null,
+    approvedAt: null,
+    schoolMessageId: null,
+    sectionOpened: false,
+    pronunciationReuploadRequired: false,
+  };
+
+  await saveState({
+    applicationId,
+    actorId: profile.id,
+    action: "acting_candidates_draft_saved",
+    previousState: context.state,
+    nextState,
+  });
+
+  revalidatePath(`/portal/adjudication/${applicationId}`);
+  return { changed: true, submitted: false };
 }
 
 async function publishApprovedCandidates({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  actingCandidateRostersMatch,
   actingCandidateSubjectDefaults,
   applyActingCandidatesToReferencePanels,
   buildActingCandidateSchoolMessage,
@@ -87,6 +88,18 @@ describe("acting candidate review", () => {
     expect(changedActingCandidateSlots(original, updated)).toEqual([
       "featured_performer",
     ]);
+  });
+
+  it("detects exact roster edits so saved spelling and capitalization persist", () => {
+    const original = extractActingCandidates([actingPanel]);
+    const updated = original.map((candidate) =>
+      candidate.slot === "leading_actress"
+        ? { ...candidate, name: "Raina SWAMINATHAN" }
+        : candidate,
+    );
+
+    expect(actingCandidateRostersMatch(original, original)).toBe(true);
+    expect(actingCandidateRostersMatch(original, updated)).toBe(false);
   });
 
   it("uses the reviewed roster in acting category subjects", () => {

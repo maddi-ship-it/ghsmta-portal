@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { queuePanelReviewForOwnersIfReady } from "@/lib/adjudication-owner-review";
+import { syncActingCandidatesFromCategoryReview } from "@/app/portal/adjudication/[id]/candidate-actions";
 import {
   completedNarrativeAssignmentsNow,
   narrativeAssignmentAnnouncement,
@@ -1161,6 +1162,34 @@ export async function saveAllCategoryProposals(
         message,
       });
       return { ok: false, error: message, attemptId };
+    }
+  }
+
+  if (profile.role === "advisory_member") {
+    try {
+      const candidateResult = await syncActingCandidatesFromCategoryReview(
+        applicationId,
+        intent,
+        formData,
+      );
+      if (candidateResult.changed) changedCount += 1;
+    } catch (candidateError) {
+      const message =
+        candidateError instanceof Error
+          ? candidateError.message
+          : "The acting candidates could not be saved.";
+      logEvent("error", "adjudication.acting_candidates_sync_failed", {
+        applicationId,
+        actorId: profile.id,
+        intent,
+        message,
+      });
+      return {
+        ok: false,
+        error: `The category decisions were saved, but the acting candidates were not: ${message}`,
+        attemptId,
+        intent,
+      };
     }
   }
 

@@ -413,7 +413,7 @@ export default async function AdjudicationApplicationPage({
     isScoringParticipant || canPanelReview || isReadOnlyObserver
       ? admin
           .from("adjudicator_assignments")
-          .select("adjudicator_user_id,can_comment,can_score,removed_at,status")
+          .select("adjudicator_user_id,can_comment,can_score,removed_at,status,participant_role")
           .eq("application_id", id)
           .or("removed_at.is.null,status.eq.complete")
       : Promise.resolve({ data: [], error: null }),
@@ -849,12 +849,19 @@ export default async function AdjudicationApplicationPage({
   if (panelReviewerProfilesError) {
     throw new Error(panelReviewerProfilesError.message);
   }
+  const panelRoleByUserId = new Map(
+    (panelAssignmentsResult.data ?? []).map((assignment) => [
+      assignment.adjudicator_user_id,
+      assignment.participant_role,
+    ]),
+  );
   const candidatePanelReviewers = (panelReviewerProfiles ?? [])
     .filter((reviewer) => reviewer.active)
     .map((reviewer) => ({
       id: reviewer.id,
       name: reviewer.full_name ?? reviewer.email ?? "Panel member",
-      role: reviewer.role as PanelNarrativeReviewer["role"],
+      role: (panelRoleByUserId.get(reviewer.id) ??
+        reviewer.role) as PanelNarrativeReviewer["role"],
       assignable: activeCommentingPanelMemberIds.has(reviewer.id),
     }))
     .sort((left, right) => left.name.localeCompare(right.name));
@@ -871,7 +878,9 @@ export default async function AdjudicationApplicationPage({
     .map((reviewer) => ({
       id: reviewer.id,
       name: reviewer.full_name ?? reviewer.email ?? "Panel member",
-      role: reviewer.role as "adjudicator" | "advisory_member",
+      role: (panelRoleByUserId.get(reviewer.id) ?? reviewer.role) as
+        | "adjudicator"
+        | "advisory_member",
       active: reviewer.active,
     }))
     .sort((left, right) => left.name.localeCompare(right.name));

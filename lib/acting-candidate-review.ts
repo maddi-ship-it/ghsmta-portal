@@ -2,6 +2,7 @@ import type { ApplicationReferencePanel } from "@/lib/application-reference-pane
 import { PORTAL_CHAT_AUTHOR_NAME } from "@/lib/chat/portal-authored";
 
 export const ACTING_CANDIDATE_REVIEW_ACTIONS = [
+  "acting_candidates_draft_saved",
   "acting_candidates_submitted",
   "acting_candidates_revised",
   "acting_candidates_response",
@@ -163,6 +164,26 @@ export function changedActingCandidateSlots(
     );
     return changed ? [candidate.slot] : [];
   });
+}
+
+export function actingCandidateRostersMatch(
+  leftCandidates: ActingCandidate[],
+  rightCandidates: ActingCandidate[],
+) {
+  const rightBySlot = new Map(
+    rightCandidates.map((candidate) => [candidate.slot, candidate]),
+  );
+
+  return leftCandidates.length === rightCandidates.length &&
+    leftCandidates.every((candidate) => {
+      const comparison = rightBySlot.get(candidate.slot);
+      return comparison != null &&
+        ["name", "pronouns", "role", "gradeLevel"].every(
+          (field) =>
+            String(candidate[field as keyof ActingCandidate] ?? "").trim() ===
+            String(comparison[field as keyof ActingCandidate] ?? "").trim(),
+        );
+    });
 }
 
 export function createInitialActingCandidateReviewState({
