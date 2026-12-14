@@ -351,11 +351,13 @@ function eligibilityRowMatchStrength(
   const haystack = `${row.key}_${normalizedLabel}`;
   const isAwardEligibility =
     haystack.includes("award_eligible") ||
-    haystack.includes("award_eligibility");
+    haystack.includes("award_eligibility") ||
+    normalizedLabel.endsWith("_eligible") ||
+    normalizedLabel.endsWith("_eligibility");
   if (!isAwardEligibility) return null;
 
   const labelCategory = normalizedLabel.replace(
-    /_(?:award_eligible|award_eligibility)$/,
+    /_(?:award_eligible|award_eligibility|eligible|eligibility)$/,
     "",
   );
   if (labelCategory === categoryKey) return 3;

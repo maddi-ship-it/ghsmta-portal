@@ -390,6 +390,37 @@ describe("buildApplicationReferencePanels", () => {
     });
   });
 
+  it("recognizes imported eligibility labels that omit the word Award", () => {
+    const input = {
+      application: legacyApplication,
+      questions: [
+        question("scenic", "Scenic - Award Eligible", 1, {
+          question_type: "yes_no" as const,
+        }),
+        question("scenic-design", "Scenic Design -Eligible", 2, {
+          question_type: "yes_no" as const,
+        }),
+        question("scenic-design-award", "Scenic Design - Award Eligible", 3, {
+          question_type: "yes_no" as const,
+        }),
+      ],
+      answers: [
+        answer("scenic", null),
+        answer("scenic-design", 1),
+        answer("scenic-design-award", null),
+      ],
+      eligibilityCategories: [
+        { category_key: "scenic_design", title: "SCENIC" },
+        { category_key: "overall_production", title: "OVERALL PRODUCTION" },
+      ],
+    };
+
+    expect(buildApplicationCategoryEligibilityDefaults(input)).toEqual({
+      scenic_design: true,
+      overall_production: true,
+    });
+  });
+
   it("does not borrow an answered eligibility value from a longer category name", () => {
     const defaults = buildApplicationCategoryEligibilityDefaults({
       application: legacyApplication,
