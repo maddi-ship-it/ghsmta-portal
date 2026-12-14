@@ -13,8 +13,12 @@ import { createClient } from "@/lib/supabase/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const TEMPLATE_URL =
-  "https://www.dropbox.com/scl/fi/lvaofyo9ghbzhwph1pdvy/Shuler_Lasting_Legacy_Letter-FINAL.pdf?rlkey=orzka21w9hdxqpah7qjpqijx4&st=3ae76j2y&dl=1";
+const TEMPLATE_PATH = join(
+  process.cwd(),
+  "public",
+  "templates",
+  "ghsmta-lasting-legacy-letter-v2.pdf",
+);
 const FONT_DIRECTORY = join(
   process.cwd(),
   "public",
@@ -69,14 +73,11 @@ function safeFilename(value: string) {
 }
 
 async function loadTemplate() {
-  const templateResponse = await fetch(TEMPLATE_URL, {
-    cache: "force-cache",
-    next: { revalidate: 86_400 },
-  });
-  if (!templateResponse.ok) {
+  try {
+    return new Uint8Array(await readFile(TEMPLATE_PATH));
+  } catch {
     throw new Error("The donor letter template could not be loaded.");
   }
-  return new Uint8Array(await templateResponse.arrayBuffer());
 }
 
 async function loadFonts() {

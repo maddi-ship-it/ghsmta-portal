@@ -37,7 +37,7 @@ type StyledWord = {
 const PAGE_HEIGHT = 792;
 const LEFT = 54.24;
 const TEXT_WIDTH = 503.52;
-const ADDRESS_FONT_SIZE = 9.5;
+const ADDRESS_FONT_SIZE = 9;
 const WHITE = rgb(1, 1, 1);
 const BLACK = rgb(0, 0, 0);
 
@@ -149,10 +149,10 @@ function drawAddressBlock({
   ];
   const bottoms =
     rows.length === 5
-      ? [105.8, 116.2, 126.5, 136.8, 147.2]
-      : [99.9, 110.2, 120.5, 130.8, 141.1, 151.4];
+      ? [105.05, 115.4, 125.75, 136.1, 146.45]
+      : [100.2, 110.55, 120.9, 131.25, 141.6, 151.95];
 
-  cover(page, rows.length === 5 ? 95.8 : 89.7, rows.length === 5 ? 147.2 : 151.4);
+  cover(page, rows.length === 5 ? 95.4 : 90.5, rows.length === 5 ? 147 : 152.5);
   rows.forEach((text, index) => {
     page.drawText(safeForFont(font, text), {
       x: LEFT,
@@ -321,23 +321,23 @@ export async function buildDonorLetterPdf(
   };
 
   drawAddressBlock({ page, font: regular, fields });
-  drawLine({ page, font: regular, text: `Dear ${fields.recipientName},`, top: 154.9, bottom: 166.4, size: 10.08 });
+  drawLine({ page, font: regular, text: `Dear ${fields.recipientName},`, top: 158.5, bottom: 170.2, size: 10 });
 
   drawStyledParagraph({
     page,
     regular,
     bold,
-    top: 175.6,
-    bottom: 228,
-    maxLines: 4,
+    top: 183.2,
+    bottom: 223,
+    maxLines: 3,
     runs: [
       { text: "On behalf of ArtsBridge Foundation, the nonprofit education and outreach arm of Cobb Energy Performing Arts Centre, we invite " },
       { text: fields.companyName },
-      { text: " to take part in an extraordinary opportunity: our " },
+      { text: " to join an extraordinary opportunity: the " },
       { text: "Lasting Legacy Campaign", bold: true },
       { text: " supporting the " },
       { text: "19th annual Georgia High School Musical Theatre Awards (Shuler Awards)", bold: true },
-      { text: ", culminating April 22, 2027." },
+      { text: " on April 22, 2027." },
     ],
   });
 
@@ -345,15 +345,16 @@ export async function buildDonorLetterPdf(
     page,
     regular,
     bold,
-    top: 509.9,
-    bottom: 589.2,
-    maxLines: 6,
+    top: 524.5,
+    bottom: 577,
+    maxLines: 4,
     runs: [
-      { text: "The Lasting Legacy Campaign", bold: true },
-      { text: " offers corporate partners an extraordinary opportunity to demonstrate their commitment to Georgia's young people while gaining valuable brand recognition through the Shuler Awards. With sponsorships beginning at " },
-      { text: "$25,000,", bold: true },
+      { text: "With sponsorships beginning at " },
+      { text: "$25,000", bold: true },
+      { text: "," },
       { text: ` ${fields.companyName} can become the ` },
-      { text: "exclusive naming sponsor of an available 2027 Shuler Award category.", bold: true },
+      { text: "exclusive naming sponsor of an available 2027 Shuler Award category", bold: true },
+      { text: "." },
       { text: " Benefits include recognition on the award, an opportunity to present during the live broadcast, and visibility through print, digital, and special-event promotions. Expanded sponsorship levels offer additional opportunities to maximize exposure and deepen the impact of your investment." },
     ],
   });
@@ -362,13 +363,13 @@ export async function buildDonorLetterPdf(
     page,
     regular,
     bold,
-    top: 600.1,
-    bottom: 638.9,
-    maxLines: 3,
+    top: 580.7,
+    bottom: 606.2,
+    maxLines: 2,
     runs: [
-      { text: "Corporate partners are essential to sustaining the quality of this year-round program and the opportunities it creates for students and educators. We would welcome a conversation about the award category that best fits " },
+      { text: "We would welcome the opportunity to meet, learn more about " },
       { text: fields.companyName },
-      { text: " and how, together, we can build a lasting legacy for Georgia's students." },
+      { text: "'s priorities, and explore a partnership that aligns with your goals while building a lasting legacy for Georgia's students." },
     ],
   });
 

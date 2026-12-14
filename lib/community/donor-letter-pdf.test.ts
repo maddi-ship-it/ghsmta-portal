@@ -7,16 +7,8 @@ import { buildDonorLetterPdf } from "./donor-letter-pdf";
 
 describe("GHSMTA donor letter PDF", () => {
   it("creates a personalized, letter-sized PDF from the approved template", async () => {
-    const template = await PDFDocument.create();
-    template.addPage([612, 792]).drawRectangle({
-      x: 0,
-      y: 0,
-      width: 612,
-      height: 792,
-    });
-    const templateBytes = await template.save();
-
-    const [regular, bold] = await Promise.all([
+    const [templateBytes, regular, bold] = await Promise.all([
+      readFile("public/templates/ghsmta-lasting-legacy-letter-v2.pdf"),
       readFile("public/fonts/liberation-sans/LiberationSans-Regular.ttf"),
       readFile("public/fonts/liberation-sans/LiberationSans-Bold.ttf"),
     ]);
