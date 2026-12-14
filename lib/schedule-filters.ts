@@ -21,6 +21,8 @@ export const SCHEDULE_TRACK_FILTERS = [
 export type ScheduleTrackFilter =
   (typeof SCHEDULE_TRACK_FILTERS)[number];
 
+export type ScheduleView = "list" | "cards" | "monthly";
+
 export const DEFAULT_SCHEDULE_TRACK_FILTER: ScheduleTrackFilter =
   "competition";
 
@@ -144,4 +146,22 @@ export function scheduleSlotMatchesMonth(
   selectedMonth: string | null,
 ) {
   return !selectedMonth || scheduleDateKey(startsAt).startsWith(selectedMonth);
+}
+
+export function visibleScheduleSlotsForView<T>(
+  slots: T[],
+  options: {
+    isOwner: boolean;
+    page: number;
+    pageSize: number;
+    view: ScheduleView;
+  },
+) {
+  if (!options.isOwner || options.view === "monthly") {
+    return slots;
+  }
+
+  const page = Math.max(1, options.page);
+  const start = (page - 1) * options.pageSize;
+  return slots.slice(start, start + options.pageSize);
 }

@@ -37,7 +37,11 @@ import {
   ADJUDICATOR_CHANNELS_LABEL,
 } from "@/lib/chat-terminology";
 import { OWNER_CHAT_SECTIONS } from "@/lib/chat-owner-sections";
-import { DEFAULT_COMMUNITY_POST_SUBJECT } from "@/lib/chat/community-post";
+import {
+  DEFAULT_COMMUNITY_POST_SUBJECT,
+  isStaffThreadChannel,
+  isThreadedChatChannel,
+} from "@/lib/chat/community-post";
 import {
   isPortalChatAuthorId,
   presentPortalAuthoredChannel,
@@ -264,6 +268,7 @@ const GENERIC_THREAD_SUBJECTS = new Set([
   DEFAULT_COMMUNITY_POST_SUBJECT,
   "Announcement",
   "Scheduling post",
+  "ACM post",
   "Message",
 ]);
 
@@ -2398,10 +2403,8 @@ export function TeamsChat({
   );
   const isCommunityFeed =
     activeChannel?.channel_type === "applicant_community";
-  const isStaffFeed =
-    activeChannel?.channel_type === "general" ||
-    activeChannel?.channel_type === "scheduling";
-  const isThreaded = isCommunityFeed || isStaffFeed;
+  const isStaffFeed = isStaffThreadChannel(activeChannel?.channel_type);
+  const isThreaded = isThreadedChatChannel(activeChannel?.channel_type);
   const isPortalUpdates = activeChannel?.channel_type === "portal_updates";
   const canPostToActiveChannel = profile.role !== "alumni" && (!isPortalUpdates || profile.role === "owner");
   const canSeeActiveChannelMembers = !isPortalUpdates || profile.role === "owner";

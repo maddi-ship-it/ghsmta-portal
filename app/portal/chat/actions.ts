@@ -11,7 +11,10 @@ import {
 } from "@/lib/chat/urgent-sms";
 import { canUseUrgentTag, containsUrgentMention } from "@/lib/chat/urgent";
 import { isOwnerChatSection } from "@/lib/chat-owner-sections";
-import { communityPostSubject } from "@/lib/chat/community-post";
+import {
+  communityPostSubject,
+  isThreadedChatChannel,
+} from "@/lib/chat/community-post";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -40,15 +43,10 @@ type ChannelMode = {
     | "portal_updates";
 };
 
-const THREADED_CHANNEL_TYPES = new Set<ChannelMode["channel_type"]>([
-  "applicant_community",
-  "general",
-  "scheduling",
-]);
-
 function threadedPostFallback(channelType: ChannelMode["channel_type"]) {
   if (channelType === "general") return "Announcement";
   if (channelType === "scheduling") return "Scheduling post";
+  if (channelType === "advisory_committee") return "ACM post";
   return "Community post";
 }
 
@@ -381,7 +379,7 @@ export async function createChatPost(
     return { ok: false, error: channelError ?? "Chat channel not found." };
   }
 
-  if (!THREADED_CHANNEL_TYPES.has(channel.channel_type)) {
+  if (!isThreadedChatChannel(channel.channel_type)) {
     return {
       ok: false,
       error: "This conversation does not use threaded posts.",
@@ -621,7 +619,7 @@ export async function createChatMessage(
     return { ok: false, error: channelError ?? "Chat channel not found." };
   }
 
-  if (THREADED_CHANNEL_TYPES.has(channel.channel_type)) {
+  if (isThreadedChatChannel(channel.channel_type)) {
     return {
       ok: false,
       error: "Start a threaded post in this conversation instead.",
@@ -790,7 +788,7 @@ export async function moderateChatPost(
 
   if (
     !relatedChannel?.channel_type ||
-    !THREADED_CHANNEL_TYPES.has(relatedChannel.channel_type)
+    !isThreadedChatChannel(relatedChannel.channel_type)
   ) {
     return {
       ok: false,

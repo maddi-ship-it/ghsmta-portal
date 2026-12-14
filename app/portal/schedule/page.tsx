@@ -22,8 +22,10 @@ import {
   scheduleSlotMatchesDate,
   scheduleSlotMatchesMonth,
   scheduleSlotMatchesTrack,
+  visibleScheduleSlotsForView,
   type ScheduleFilter,
   type ScheduleTrackFilter,
+  type ScheduleView,
 } from "@/lib/schedule-filters";
 import {
   cityFromVenueAddress,
@@ -170,8 +172,6 @@ type ScheduleSort =
   | "status"
   | "staff_desc"
   | "waitlist_desc";
-
-type ScheduleView = "list" | "cards" | "monthly";
 
 type ScheduleWaitlistEntry = {
   id: string;
@@ -720,12 +720,12 @@ export default async function SchedulePage({
     ? Math.max(1, Math.ceil(displaySlots.length / OWNER_SLOTS_PER_PAGE))
     : 1;
   const currentOwnerPage = Math.min(ownerPage, ownerPageCount);
-  const visibleDisplaySlots = profile.role === "owner"
-    ? displaySlots.slice(
-        (currentOwnerPage - 1) * OWNER_SLOTS_PER_PAGE,
-        currentOwnerPage * OWNER_SLOTS_PER_PAGE,
-      )
-    : displaySlots;
+  const visibleDisplaySlots = visibleScheduleSlotsForView(displaySlots, {
+    isOwner: profile.role === "owner",
+    page: currentOwnerPage,
+    pageSize: OWNER_SLOTS_PER_PAGE,
+    view: selectedView,
+  });
   const ownerPageQuery = {
     section: ownerSection,
     view: selectedView,

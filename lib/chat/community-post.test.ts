@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   communityPostSubject,
   DEFAULT_COMMUNITY_POST_SUBJECT,
+  isStaffThreadChannel,
+  isThreadedChatChannel,
 } from "@/lib/chat/community-post";
 
 describe("communityPostSubject", () => {
@@ -20,6 +22,31 @@ describe("communityPostSubject", () => {
     expect(communityPostSubject("", "Scheduling post")).toBe(
       "Scheduling post",
     );
+  });
+});
+
+describe("isStaffThreadChannel", () => {
+  it.each(["general", "scheduling", "advisory_committee"])(
+    "uses the threaded staff-chat layout for %s",
+    (channelType) => {
+      expect(isStaffThreadChannel(channelType)).toBe(true);
+    },
+  );
+
+  it("keeps direct and school conversations in the message layout", () => {
+    expect(isStaffThreadChannel("school")).toBe(false);
+    expect(isStaffThreadChannel("direct_message")).toBe(false);
+  });
+});
+
+describe("isThreadedChatChannel", () => {
+  it("includes community posts and every threaded staff channel", () => {
+    expect(isThreadedChatChannel("applicant_community")).toBe(true);
+    expect(isThreadedChatChannel("advisory_committee")).toBe(true);
+  });
+
+  it("excludes standard message conversations", () => {
+    expect(isThreadedChatChannel("school")).toBe(false);
   });
 });
 

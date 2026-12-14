@@ -12,6 +12,7 @@ import {
   scheduleSlotMatchesDate,
   scheduleSlotMatchesMonth,
   scheduleSlotMatchesTrack,
+  visibleScheduleSlotsForView,
 } from "./schedule-filters";
 
 describe("resolveScheduleFilter", () => {
@@ -143,5 +144,31 @@ describe("schedule month filters", () => {
     expect(
       scheduleSlotMatchesMonth("2026-12-01T02:00:00.000Z", null),
     ).toBe(true);
+  });
+});
+
+describe("schedule view pagination", () => {
+  const slots = Array.from({ length: 60 }, (_, index) => index + 1);
+
+  it("shows every matching school in the owner monthly view", () => {
+    expect(
+      visibleScheduleSlotsForView(slots, {
+        isOwner: true,
+        page: 1,
+        pageSize: 24,
+        view: "monthly",
+      }),
+    ).toEqual(slots);
+  });
+
+  it("keeps owner list and card views paginated", () => {
+    expect(
+      visibleScheduleSlotsForView(slots, {
+        isOwner: true,
+        page: 2,
+        pageSize: 24,
+        view: "cards",
+      }),
+    ).toEqual(slots.slice(24, 48));
   });
 });
