@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import {
   generateAllPanelNarrativesNow,
   releaseSelectedAdjudicationFeedback,
+  rereleaseAdjudicationFeedback,
   sendAllPanelNarrativesToPanel,
   syncOwnerPanelFeedbackDraft,
 } from "@/app/portal/adjudication/[id]/actions";
@@ -198,15 +199,19 @@ export function OwnerCommentReviewModal({
     () => new Set(),
   );
   const [showReleaseConfirmation, setShowReleaseConfirmation] = useState(false);
+  const [showRereleaseConfirmation, setShowRereleaseConfirmation] =
+    useState(false);
   const [pickSixOpen, setPickSixOpen] = useState(false);
   const [isGenerating, startGeneration] = useTransition();
   const [isReleasing, startRelease] = useTransition();
+  const [isRereleasing, startRerelease] = useTransition();
   const [isSaving, startSaving] = useTransition();
   const [isSending, startSending] = useTransition();
 
   useEffect(() => {
-    releaseConfirmationRef.current = showReleaseConfirmation;
-  }, [showReleaseConfirmation]);
+    releaseConfirmationRef.current =
+      showReleaseConfirmation || showRereleaseConfirmation;
+  }, [showReleaseConfirmation, showRereleaseConfirmation]);
 
   useEffect(() => {
     pickSixOpenRef.current = pickSixOpen;
@@ -305,6 +310,7 @@ export function OwnerCommentReviewModal({
       new Set(initialDrafts.slice(0, 1).map((draft) => draft.categoryId)),
     );
     setShowReleaseConfirmation(false);
+    setShowRereleaseConfirmation(false);
     setPickSixOpen(false);
     setOpen(true);
   }, [initialDrafts]);
@@ -547,7 +553,49 @@ export function OwnerCommentReviewModal({
     });
   };
 
-  const busy = isGenerating || isReleasing || isSaving || isSending;
+  const rereleaseCurrentVersion = () => {
+    setShowRereleaseConfirmation(false);
+    setMessage("Refreshing the released report from the latest approved comments…");
+    startRerelease(async () => {
+      const releasedDraftIds = new Set(
+        drafts
+          .filter((draft) => draft.status === "school_released")
+          .map((draft) => draft.categoryId),
+      );
+      const editsSaved = await persistDraftEdits(releasedDraftIds);
+      if (!editsSaved) return;
+
+      const result = await rereleaseAdjudicationFeedback(applicationId);
+      if (!result.ok) {
+        setMessage(result.error);
+        return;
+      }
+
+      if (result.refreshedCount === 0) {
+        setMessage(
+          "The released report already matches the latest approved comments. Nothing needed to be re-released.",
+        );
+      } else {
+        setMessage(
+          `${result.refreshedCount} ${
+            result.refreshedCount === 1 ? "comment was" : "comments were"
+          } updated in the school's released report. ${
+            result.schoolChannelNotified
+              ? "The school channel was notified."
+              : "The report was updated, but the school-channel notice could not be posted."
+          }`,
+        );
+      }
+      router.refresh();
+    });
+  };
+
+  const busy =
+    isGenerating ||
+    isReleasing ||
+    isRereleasing ||
+    isSaving ||
+    isSending;
 
   return (
     <>
@@ -581,7 +629,10 @@ export function OwnerCommentReviewModal({
                 aria-labelledby={titleId}
                 aria-modal="true"
                 aria-hidden={
-                  pickSixOpen || showReleaseConfirmation || undefined
+                  pickSixOpen ||
+                  showReleaseConfirmation ||
+                  showRereleaseConfirmation ||
+                  undefined
                 }
                 className="application-reference-modal owner-comment-review-modal"
                 role="dialog"
@@ -924,6 +975,18 @@ export function OwnerCommentReviewModal({
                             : "Send ready set to panel"}
                         </button>
                       ) : null}
+                      {releasedCount > 0 ? (
+                        <button
+                          className="button button-dark"
+                          disabled={busy}
+                          onClick={() => setShowRereleaseConfirmation(true)}
+                          type="button"
+                        >
+                          {isRereleasing
+                            ? "Re-releasing…"
+                            : "Re-release current version"}
+                        </button>
+                      ) : null}
                       <button
                         className="button button-gold"
                         disabled={selectedReleaseIds.size === 0 || busy}
@@ -1021,6 +1084,23 @@ export function OwnerCommentReviewModal({
                 <div className="owner-comment-release-confirmation">
                   <strong>{selectedReleaseIds.size} selected</strong>
                   <span>This does not release any scores.</span>
+                </div>
+              </RegalConfirmDialog>
+
+              <RegalConfirmDialog
+                confirmLabel="Re-release current version"
+                description="This replaces only the comments the school can already see with their latest approved versions. Unreleased categories and all scores remain private."
+                onCancel={() => setShowRereleaseConfirmation(false)}
+                onConfirm={rereleaseCurrentVersion}
+                open={showRereleaseConfirmation}
+                pending={isRereleasing}
+                title="Update the school's released report?"
+              >
+                <div className="owner-comment-release-confirmation">
+                  <strong>{releasedCount} released comments checked</strong>
+                  <span>
+                    The school will receive one notice only if something changed.
+                  </span>
                 </div>
               </RegalConfirmDialog>
             </div>,

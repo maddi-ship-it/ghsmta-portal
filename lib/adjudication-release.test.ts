@@ -4,6 +4,7 @@ import {
   ADJUDICATION_PANEL_CHAT_CHANNEL_TYPE,
   ADJUDICATION_SCHOOL_CHAT_CHANNEL_TYPE,
   buildAdjudicationReleaseAnnouncement,
+  buildAdjudicationRereleaseAnnouncement,
   mergeReleasedFeedback,
   PICK_SIX_RELEASE_MESSAGE,
   updateSelectedCategoryIds,
@@ -142,5 +143,20 @@ describe("buildAdjudicationReleaseAnnouncement", () => {
         releaseComments: false,
       }).subject,
     ).toBe("Adjudication scores released");
+  });
+});
+
+describe("buildAdjudicationRereleaseAnnouncement", () => {
+  it("describes an updated report without resending the Pick 6 letter", () => {
+    expect(
+      buildAdjudicationRereleaseAnnouncement({
+        schoolName: "King's Ridge Christian School",
+        productionTitle: "Fiddler On the Roof",
+        updatedCommentTitles: ["Music Direction", "Leading Actress"],
+      }),
+    ).toEqual({
+      subject: "Your adjudication report was updated",
+      body: "GHSMTA has updated the released adjudication report for King's Ridge Christian School — Fiddler On the Roof.\n\nUpdated comments: Music Direction, Leading Actress.\n\nOpen Results in the portal to view the latest version.",
+    });
   });
 });

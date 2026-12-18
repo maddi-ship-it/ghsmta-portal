@@ -67,6 +67,26 @@ export function buildAdjudicationReleaseAnnouncement({
   };
 }
 
+export function buildAdjudicationRereleaseAnnouncement({
+  schoolName,
+  productionTitle,
+  updatedCommentTitles,
+}: {
+  schoolName: string;
+  productionTitle: string | null;
+  updatedCommentTitles: string[];
+}) {
+  const production = productionTitle?.trim() || "Untitled production";
+  const categorySummary = updatedCommentTitles.length > 0
+    ? `\n\nUpdated comments: ${updatedCommentTitles.join(", ")}.`
+    : "";
+
+  return {
+    subject: "Your adjudication report was updated",
+    body: `GHSMTA has updated the released adjudication report for ${schoolName} — ${production}.${categorySummary}\n\nOpen Results in the portal to view the latest version.`,
+  };
+}
+
 export function mergeReleasedFeedback(
   current: ReleasedFeedbackSummary[],
   selected: ReleasedFeedbackSummary[],

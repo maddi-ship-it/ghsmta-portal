@@ -22,6 +22,7 @@ import {
   ADJUDICATION_PANEL_CHAT_CHANNEL_TYPE,
   ADJUDICATION_SCHOOL_CHAT_CHANNEL_TYPE,
   buildAdjudicationReleaseAnnouncement,
+  buildAdjudicationRereleaseAnnouncement,
   mergeReleasedFeedback,
 } from "@/lib/adjudication-release";
 import {
@@ -144,12 +145,14 @@ async function announceAdjudicationRelease({
   releaseScores,
   releaseComments,
   releasedCommentTitles = [],
+  rerelease = false,
 }: {
   applicationId: string;
   authorId: string;
   releaseScores: boolean;
   releaseComments: boolean;
   releasedCommentTitles?: string[];
+  rerelease?: boolean;
 }) {
   const admin = createAdminClient();
   const [applicationResult, channelResult] = await Promise.all([
@@ -188,13 +191,19 @@ async function announceAdjudicationRelease({
     return false;
   }
 
-  const announcement = buildAdjudicationReleaseAnnouncement({
-    schoolName: applicationResult.data.school_name,
-    productionTitle: applicationResult.data.production_title,
-    releaseScores,
-    releaseComments,
-    releasedCommentTitles,
-  });
+  const announcement = rerelease
+    ? buildAdjudicationRereleaseAnnouncement({
+        schoolName: applicationResult.data.school_name,
+        productionTitle: applicationResult.data.production_title,
+        updatedCommentTitles: releasedCommentTitles,
+      })
+    : buildAdjudicationReleaseAnnouncement({
+        schoolName: applicationResult.data.school_name,
+        productionTitle: applicationResult.data.production_title,
+        releaseScores,
+        releaseComments,
+        releasedCommentTitles,
+      });
   const { error: postError } = await admin.from("chat_posts").insert({
     channel_id: channelResult.data.id,
     author_id: authorId,
@@ -3060,6 +3069,206 @@ export async function releaseSelectedAdjudicationFeedback(
         error instanceof Error
           ? error.message
           : "The selected comments could not be released.",
+    };
+  }
+}
+
+export async function rereleaseAdjudicationFeedback(applicationId: string) {
+  try {
+    const owner = await requireProfile(["owner"]);
+
+    if (!UUID_PATTERN.test(applicationId)) {
+      return { ok: false as const, error: "The application is not valid." };
+    }
+
+    const admin = createAdminClient();
+    const [applicationResult, releaseResult] = await Promise.all([
+      admin
+        .from("applications")
+        .select("id,form_version_id,is_archived")
+        .eq("id", applicationId)
+        .maybeSingle(),
+      admin
+        .from("adjudication_releases")
+        .select("id,feedback_snapshot,updated_at")
+        .eq("application_id", applicationId)
+        .maybeSingle(),
+    ]);
+
+    if (applicationResult.error) {
+      throw new Error(applicationResult.error.message);
+    }
+    if (releaseResult.error) throw new Error(releaseResult.error.message);
+    if (!applicationResult.data || applicationResult.data.is_archived) {
+      return {
+        ok: false as const,
+        error: "This school application is no longer available.",
+      };
+    }
+
+    const currentSnapshot = Array.isArray(
+      releaseResult.data?.feedback_snapshot,
+    )
+      ? (releaseResult.data.feedback_snapshot as ReleasedFeedbackSummary[])
+      : [];
+    const releasedCategoryIds = [
+      ...new Set(
+        currentSnapshot
+          .map((item) => item.category_id)
+          .filter((categoryId) => UUID_PATTERN.test(categoryId)),
+      ),
+    ];
+
+    if (!releaseResult.data || releasedCategoryIds.length === 0) {
+      return {
+        ok: false as const,
+        error: "There are no released comments to refresh yet.",
+      };
+    }
+
+    const { data: formVersion, error: formVersionError } = await admin
+      .from("application_form_versions")
+      .select("scoring_rubric_id")
+      .eq("id", applicationResult.data.form_version_id)
+      .maybeSingle();
+
+    if (formVersionError) throw new Error(formVersionError.message);
+    if (!formVersion?.scoring_rubric_id) {
+      return {
+        ok: false as const,
+        error: "This application does not have an assigned scoring rubric.",
+      };
+    }
+
+    const [categoriesResult, feedbackResult] = await Promise.all([
+      admin
+        .from("scoring_categories")
+        .select("id,title,sort_order,rubric_id")
+        .in("id", releasedCategoryIds)
+        .eq("rubric_id", formVersion.scoring_rubric_id),
+      admin
+        .from("adjudication_panel_feedback")
+        .select("category_id,final_comment,status")
+        .eq("application_id", applicationId)
+        .in("category_id", releasedCategoryIds),
+    ]);
+
+    if (categoriesResult.error) throw new Error(categoriesResult.error.message);
+    if (feedbackResult.error) throw new Error(feedbackResult.error.message);
+
+    const categories = categoriesResult.data ?? [];
+    const feedbackByCategory = new Map(
+      (feedbackResult.data ?? []).map((item) => [item.category_id, item]),
+    );
+    if (categories.length !== releasedCategoryIds.length) {
+      return {
+        ok: false as const,
+        error:
+          "One or more released categories are no longer part of this rubric.",
+      };
+    }
+
+    const refreshedFeedback: ReleasedFeedbackSummary[] = [];
+    for (const category of categories) {
+      const item = feedbackByCategory.get(category.id);
+      if (
+        !item ||
+        item.status !== "approved" ||
+        !item.final_comment?.trim()
+      ) {
+        return {
+          ok: false as const,
+          error:
+            "Every released category needs a current panel-approved comment before the report can be re-released.",
+        };
+      }
+
+      refreshedFeedback.push({
+        category_id: category.id,
+        final_comment: item.final_comment.trim(),
+        sort_order: category.sort_order,
+        title: category.title,
+      });
+    }
+
+    const currentByCategory = new Map(
+      currentSnapshot.map((item) => [item.category_id, item]),
+    );
+    const changedFeedback = refreshedFeedback.filter((item) => {
+      const released = currentByCategory.get(item.category_id);
+      return (
+        !released ||
+        released.final_comment.trim() !== item.final_comment ||
+        released.title !== item.title ||
+        released.sort_order !== item.sort_order
+      );
+    });
+
+    if (changedFeedback.length === 0) {
+      return {
+        ok: true as const,
+        refreshedCount: 0,
+        schoolChannelNotified: false,
+      };
+    }
+
+    const mergedSnapshot = mergeReleasedFeedback(
+      currentSnapshot,
+      refreshedFeedback,
+    );
+    const { data: savedRelease, error: saveError } = await admin
+      .from("adjudication_releases")
+      .update({
+        feedback_released_at: new Date().toISOString(),
+        feedback_snapshot: mergedSnapshot,
+        released_by: owner.id,
+      })
+      .eq("id", releaseResult.data.id)
+      .eq("updated_at", releaseResult.data.updated_at)
+      .select("id")
+      .maybeSingle();
+
+    if (saveError) throw new Error(saveError.message);
+    if (!savedRelease) {
+      return {
+        ok: false as const,
+        error:
+          "The released report changed while you were refreshing it. Reopen Review All Comments and try again.",
+      };
+    }
+
+    const schoolChannelNotified = await announceAdjudicationRelease({
+      applicationId,
+      authorId: owner.id,
+      releaseScores: false,
+      releaseComments: true,
+      releasedCommentTitles: [...changedFeedback]
+        .sort((left, right) => left.sort_order - right.sort_order)
+        .map((item) => item.title),
+      rerelease: true,
+    });
+
+    revalidatePath(`/portal/adjudication/${applicationId}`);
+    revalidatePath("/portal/results");
+    revalidatePath("/portal/schedule");
+    revalidatePath("/portal/admin/reports");
+
+    return {
+      ok: true as const,
+      refreshedCount: changedFeedback.length,
+      schoolChannelNotified,
+    };
+  } catch (error) {
+    console.error("Unable to re-release adjudication comments.", {
+      applicationId,
+      error,
+    });
+    return {
+      ok: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "The released report could not be refreshed.",
     };
   }
 }
