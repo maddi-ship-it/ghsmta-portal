@@ -668,14 +668,7 @@ async function persistAdjudicatorScorecard(
       missing.push(`${categoryLabel}: Committee must set a 2-point scoring range`);
     }
 
-    if (
-      submit &&
-      category.subject_label &&
-      !formText(formData, `subject_name_${category.id}`)
-    ) {
-      missing.push(`${categoryLabel}: ${category.subject_label}`);
-    }
-
+    // Candidate and crew names come from the application, not the panel.
     const commentRow: NextCategoryCommentDraftRow & {
       scorecard_id: string;
     } = {

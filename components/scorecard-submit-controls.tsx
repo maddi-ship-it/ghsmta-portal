@@ -21,14 +21,13 @@ function formText(formData: FormData, name: string) {
   return String(formData.get(name) ?? "").trim();
 }
 
-function evaluateCompletion(
-  form: HTMLFormElement,
+export function evaluateScorecardCompletion(
+  formData: FormData,
   categories: ScoringCategory[],
   criteria: ScoringCriterion[],
   requireComments: boolean,
   requireBigPicture: boolean,
 ): CompletionState {
-  const formData = new FormData(form);
   let missingCount = 0;
   const reasons: string[] = [];
 
@@ -58,14 +57,6 @@ function evaluateCompletion(
           `${categoryLabel}: eligibility and two-point range approval is pending.`,
         );
       }
-    }
-
-    if (
-      category.subject_label &&
-      !formText(formData, `subject_name_${category.id}`)
-    ) {
-      missingCount += 1;
-      reasons.push(`${categoryLabel}: candidate or subject name is missing.`);
     }
 
     const categoryScores: number[] = [];
@@ -192,8 +183,8 @@ export function ScorecardSubmitControls({
     const form = findForm();
     if (!form) return;
     setCompletion(
-      evaluateCompletion(
-        form,
+      evaluateScorecardCompletion(
+        new FormData(form),
         categories,
         criteria,
         requireComments,
