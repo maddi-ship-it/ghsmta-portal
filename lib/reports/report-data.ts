@@ -1521,7 +1521,7 @@ async function loadAuditSchoolScoresReport(
         subjects[candidate.slot] = candidate.name;
       }
     }
-    if (actingReview?.directorName) {
+    if (!subjects.direction && actingReview?.directorName) {
       subjects.direction = actingReview.directorName;
     }
     const subjectFields: ReportRow = {

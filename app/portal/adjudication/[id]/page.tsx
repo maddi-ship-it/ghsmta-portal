@@ -6,7 +6,10 @@ import {
   quarterScoreOptions,
   resolveAdjudicationWorkspaceMode,
 } from "@/lib/adjudication";
-import { resolveScoringCategorySubjects } from "@/lib/application-scoring-subjects";
+import {
+  resolveScoringCategorySubjects,
+  scorecardSubjectName,
+} from "@/lib/application-scoring-subjects";
 import { extractAcceptdPickSix } from "@/lib/acceptd/pick-six";
 import {
   buildApplicationCategoryEligibilityDefaults,
@@ -1530,14 +1533,15 @@ export default async function AdjudicationApplicationPage({
                       <input
                         name={`subject_name_${category.id}`}
                         type="hidden"
-                        value={
-                          categorySubjectDefaults[category.category_key] ||
-                          (comments.find(
+                        value={scorecardSubjectName(
+                          category.category_key,
+                          categorySubjectDefaults[category.category_key],
+                          comments.find(
                             (comment) =>
                               comment.scorecard_id === ownScorecard?.id &&
                               comment.category_id === category.id,
-                          )?.subject_name ?? "")
-                        }
+                          )?.subject_name,
+                        )}
                       />
                     ) : null}
                   </span>

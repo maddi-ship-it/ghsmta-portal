@@ -674,9 +674,12 @@ async function persistAdjudicatorScorecard(
     } = {
       scorecard_id: scorecard.id,
       category_id: category.id,
-      subject_name: formText(formData, `subject_name_${category.id}`) ||
-        categorySubjectDefaults[category.category_key] ||
-        null,
+      subject_name:
+        category.category_key === "direction"
+          ? categorySubjectDefaults.direction || null
+          : formText(formData, `subject_name_${category.id}`) ||
+            categorySubjectDefaults[category.category_key] ||
+            null,
       is_applicable: true,
       is_eligible: isEligible,
       not_applicable_reason: null,

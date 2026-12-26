@@ -29,6 +29,7 @@ import {
   isAdjudicationCategoryComplete,
 } from "@/lib/adjudication-category-completion";
 import { categoryDecisionApprovedForUser } from "@/lib/adjudication-category-decisions";
+import { scorecardSubjectName } from "@/lib/application-scoring-subjects";
 import {
   ADJUDICATION_SCORE_CHANGE_EVENT,
   type AdjudicationScoreChangeDetail,
@@ -406,6 +407,11 @@ function CategoryScoreSection({
 }) {
   const isOverallProduction =
     category.category_key === OVERALL_PRODUCTION_CATEGORY_KEY;
+  const subjectName = scorecardSubjectName(
+    category.category_key,
+    categorySubjectName,
+    categoryComment?.subject_name,
+  );
 
   const [collapsed, setCollapsed] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -780,18 +786,12 @@ function CategoryScoreSection({
               className="category-subject-display"
               id={`subject_name_display_${category.id}`}
             >
-              {categorySubjectName ||
-                categoryComment?.subject_name ||
-                "Not provided in the school application."}
+              {subjectName || "Not provided in the school application."}
             </output>
             <input
               name={`subject_name_${category.id}`}
               type="hidden"
-              value={
-                categorySubjectName ||
-                categoryComment?.subject_name ||
-                ""
-              }
+              value={subjectName}
             />
             <small className="field-help">
               Pulled automatically from the school application.

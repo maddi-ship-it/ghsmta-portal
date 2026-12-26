@@ -17,6 +17,13 @@ type ResolveSubjectInput = {
 
 type AnswerIndex = Map<string, string[]>;
 
+const DIRECTOR_NAME_KEYS = [
+  "director_name",
+  "production_director_name",
+  "name_of_director",
+  "director_s_name",
+];
+
 function normalizeLookupKey(value: string) {
   return value
     .normalize("NFKD")
@@ -171,6 +178,34 @@ function firstValue(
   return valuesForAliases(index, aliases)[0] ?? "";
 }
 
+function productionDirectorName(index: AnswerIndex) {
+  for (const key of DIRECTOR_NAME_KEYS) {
+    const name = index.get(key)?.[0];
+    if (name) return name;
+  }
+
+  // Archived Acceptd exports prefix keys with their CSV column number.
+  // Strip only that prefix; 'music_director_name' is a different question.
+  for (const [key, values] of index) {
+    const archivedKey = key.replace(/^acceptd_c\d+_/, "");
+    if (DIRECTOR_NAME_KEYS.includes(archivedKey) && values[0]) return values[0];
+  }
+
+  return "";
+}
+
+export function scorecardSubjectName(
+  categoryKey: string,
+  applicationSubject: string | null | undefined,
+  savedSubject: string | null | undefined,
+) {
+  // An old Direction scorecard may have saved a different director role.
+  // If the production director is not in the application, show no name.
+  return (
+    applicationSubject || (categoryKey === "direction" ? "" : savedSubject ?? "")
+  );
+}
+
 function labeledValues(
   index: AnswerIndex,
   definitions: Array<{
@@ -307,9 +342,6 @@ export function resolveScoringCategorySubjects(
       ["featured_performer_pronouns"],
       ["featured_performer_role"],
     ),
-    direction: firstValue(index, [
-      "director_name",
-      "production_director_name",
-    ]),
+    direction: productionDirectorName(index),
   };
 }

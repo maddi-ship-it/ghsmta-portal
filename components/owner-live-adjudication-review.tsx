@@ -39,6 +39,7 @@ import {
   scorecardCategoryLabel,
 } from "@/lib/adjudication-overall-score";
 import { resolveFocusSafeRemoteUpdate } from "@/lib/focus-safe-remote-value";
+import { scorecardSubjectName } from "@/lib/application-scoring-subjects";
 import { panelNarrativeSourceAssignmentIds } from "@/lib/panel-narrative";
 import {
   panelNarrativeDraftHasNewerServerVersion,
@@ -1527,12 +1528,15 @@ export function OwnerLiveAdjudicationReview({
           category.category_key === OVERALL_PRODUCTION_CATEGORY_KEY;
         const categoryLabel = scorecardCategoryLabel(category);
         const subjectName = category.subject_label
-          ? categorySubjectDefaults[category.category_key] ||
-            comments.find(
-              (comment) =>
-                comment.category_id === category.id &&
-                richTextToPlainText(comment.subject_name),
-            )?.subject_name ||
+          ? scorecardSubjectName(
+              category.category_key,
+              categorySubjectDefaults[category.category_key],
+              comments.find(
+                (comment) =>
+                  comment.category_id === category.id &&
+                  richTextToPlainText(comment.subject_name),
+              )?.subject_name,
+            ) ||
             "Not provided"
           : null;
         const panelistAverages = panelRoster.map(({ assignment, scorecard }) => ({
