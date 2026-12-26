@@ -42,7 +42,7 @@ import {
 } from "@/lib/adjudication-scorecard-notifications";
 import {
   categoryCommentDraftRowChanged,
-  scoreDraftRowChanged,
+  saveCriterionDraftChanges,
   type ExistingCategoryCommentDraftRow,
   type ExistingScoreDraftRow,
   type NextCategoryCommentDraftRow,
@@ -863,12 +863,6 @@ async function persistAdjudicatorScorecard(
     }
   }
 
-  const changedScoreRows = scoreRows.filter((row) =>
-    scoreDraftRowChanged(
-      existingScoreByCriterionId.get(row.criterion_id),
-      row,
-    ),
-  );
   const changedCommentRows = commentRows.filter((row) =>
     categoryCommentDraftRowChanged(
       existingCommentByCategoryId.get(row.category_id),
@@ -876,14 +870,7 @@ async function persistAdjudicatorScorecard(
     ),
   );
 
-  if (changedScoreRows.length > 0) {
-    const { error } = await supabase
-      .from("adjudication_scores")
-      .upsert(changedScoreRows, {
-        onConflict: "scorecard_id,criterion_id",
-      });
-    if (error) throw new Error(error.message);
-  }
+  await saveCriterionDraftChanges(supabase, existingScoreByCriterionId, scoreRows);
 
   if (changedCommentRows.length > 0) {
     const { error } = await supabase

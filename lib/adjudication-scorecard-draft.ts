@@ -1,3 +1,5 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 export type ExistingScoreDraftRow = {
   criterion_id: string;
   observation: string | null;
@@ -9,6 +11,8 @@ export type NextScoreDraftRow = {
   observation?: string | null;
   score?: number | null;
 };
+
+type CriterionDraftRow = NextScoreDraftRow & { scorecard_id: string };
 
 export type ExistingCategoryCommentDraftRow = {
   category_id: string;
@@ -51,6 +55,37 @@ export function scoreDraftRowChanged(
     return true;
   }
   return false;
+}
+
+export async function saveCriterionDraftChanges(
+  supabase: Pick<SupabaseClient, "from">,
+  existingByCriterionId: ReadonlyMap<string, ExistingScoreDraftRow>,
+  rows: readonly CriterionDraftRow[],
+) {
+  // A bulk upsert uses the union of its rows' columns and fills in omitted
+  // values with NULL. Keep each batch limited to a single editable column.
+  for (const field of ["score", "observation"] as const) {
+    const changes = rows.flatMap((row) => {
+      if (!owns(row, field)) return [];
+      const change = {
+        scorecard_id: row.scorecard_id,
+        criterion_id: row.criterion_id,
+        [field]: row[field] ?? null,
+      };
+      return scoreDraftRowChanged(
+        existingByCriterionId.get(row.criterion_id),
+        change,
+      )
+        ? [change]
+        : [];
+    });
+
+    if (changes.length === 0) continue;
+    const { error } = await supabase.from("adjudication_scores").upsert(changes, {
+      onConflict: "scorecard_id,criterion_id",
+    });
+    if (error) throw new Error(error.message);
+  }
 }
 
 export function categoryCommentDraftRowChanged(
